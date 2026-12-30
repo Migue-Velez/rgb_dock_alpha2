@@ -26,6 +26,7 @@ Abrir `iniciar.cmd` (requiere Python 3 para Windows). Al cerrar la ventana, la a
 | `dock/` | Código de la app (ver `dock/Dock.md`). |
 | `pruebas/` | Pruebas automáticas (ver `pruebas/Pruebas.md`). |
 | `Protocolo.md` | Mensajes USB que entiende la base y de dónde salió la información. |
+| `LICENSE` | Licencia MIT. |
 | `ajustes.json`, `registro.log` | Se crean solos: preferencias y errores. Fuera de Git. |
 | `Pendientes.md`, `Listos.md` | Seguimiento del proyecto. Fuera de Git. |
 
@@ -42,3 +43,7 @@ Medido el 30-12-2026 con la base conectada; CPU como porcentaje de un solo núcl
 | **Diseño actual, tras abrir y cerrar la ventana** | por debajo de lo medible en 15 s | 20 MB |
 
 Por eso se quedó en Python: el gasto venía de mantener viva la ventana, no del lenguaje.
+
+## Licencia
+
+[MIT](LICENSE). Proyecto no oficial, sin relación con HyperX ni HP.
