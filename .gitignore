@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+# Datos locales de la app
+ajustes.json
+ajustes.json.tmp
+registro.log*
+# Seguimiento personal, fuera de Git
+Pendientes.md
+Listos.md
