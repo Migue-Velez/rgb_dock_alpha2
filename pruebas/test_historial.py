@@ -49,6 +49,17 @@ class HistorialDeColores(unittest.TestCase):
         self.assertEqual(resultados, [True] * MAXIMO_FIJADAS + [False])
         self.assertTrue(self.h.alternar_fijada(self.h.entradas[0]))  # quitar siempre se puede
 
+    def test_limpiar_deja_las_fijadas_y_la_que_esta_en_uso(self):
+        for brillo in range(5):
+            self.h.registrar(Ajustes(anillo_brillo=brillo))
+        self.h.alternar_fijada(self.h.entradas[3])  # brillo 1
+        en_uso = Ajustes(anillo_brillo=4)
+        self.assertEqual(len(self.h.sobrantes(en_uso)), 3)
+        self.h.limpiar(en_uso)
+        self.assertEqual(self.brillos(), [4, 1])
+        self.assertEqual(self.brillos(Historial(self.ruta)), [4, 1])
+        self.assertEqual(self.h.sobrantes(en_uso), [])
+
     def test_archivo_danado(self):
         buena = {"fecha": "2026-12-30T10:00:00", "fijada": True, "ajustes": {"anillo_brillo": 33}}
         self.ruta.write_text(json.dumps([{"fecha": "ayer"}, 5, buena, {"ajustes": {}}]), encoding="utf-8")

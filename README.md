@@ -17,7 +17,8 @@ Abrir `iniciar.cmd` (requiere Python 3 para Windows). Al cerrar la ventana, la a
   dibujo), luego el color, y se envían con «Aplicar a los botones». La base los guarda.
 - **Historial:** se abre y se cierra con el botón de la flecha circular, arriba. Guarda solo cada
   combinación de anillo y botones que dure 3 segundos. Un clic la recupera y la envía entera.
-  Conserva las 14 últimas; con ★ se fijan hasta 10 para que no se borren.
+  Conserva las 14 últimas; con ★ se fijan hasta 10 para que no se borren. «Limpiar»
+  borra el resto, menos las de ★ y la combinación en uso, y pide un segundo clic.
 - **Iniciar con Windows:** opcional y desactivado al principio. Si se mueve la carpeta, hay que volver a marcarlo.
 
 ## Qué hay aquí

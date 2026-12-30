@@ -74,6 +74,15 @@ class Historial:
         self._guardar()
         return True
 
+    def sobrantes(self, actual: Ajustes) -> list[Entrada]:
+        """Lo que borraría `limpiar`: todo menos las fijadas y la combinación en uso."""
+        return [e for e in self.entradas if not e.fijada and clave(e.ajustes) != clave(actual)]
+
+    def limpiar(self, actual: Ajustes) -> None:
+        borrar = {id(e) for e in self.sobrantes(actual)}
+        self.entradas = [e for e in self.entradas if id(e) not in borrar]
+        self._guardar()
+
     def alternar_fijada(self, entrada: Entrada) -> bool:
         """Devuelve False si ya no caben más fijadas."""
         if not entrada.fijada and sum(e.fijada for e in self.entradas) >= MAXIMO_FIJADAS:

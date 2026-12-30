@@ -34,5 +34,5 @@ Protocolo descubierto por ingeniería inversa y publicado por **takatakatakatak*
 Se leyó como referencia; el código de este proyecto es propio y no se descargó ningún programa.
 No es un producto oficial de HyperX ni de HP.
 
-Probado en este equipo el 30-12-2026 (base con firmware 61.29): el brillo y los cuadros del
-anillo fueron aceptados. Los mensajes de los botones aún no se han enviado a la base real.
+Probado en este equipo el 30-12-2026 (base con firmware 61.29): anillo, brillo, botones y
+reconexión funcionan.

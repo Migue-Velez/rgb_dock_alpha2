@@ -18,6 +18,7 @@ ICONO_HISTORIAL = "\ue81c"  # flecha circular con reloj, de las fuentes de icono
 TODOS = "todos"
 NOTA_HISTORIAL = "Clic para volver a esos colores.\n★ para que no se borren."
 ESPERA_HISTORIAL = 3000  # ms sin cambios para dar por buena una combinación
+ESPERA_CONFIRMAR = 4000  # ms para el segundo clic de «Limpiar»
 MESES = "ene feb mar abr may jun jul ago sep oct nov dic".split()
 MUESTRAS = (("Blanco", "#ffffff"), ("Cálido", "#ff9a3c"), ("Rojo", "#ff0000"), ("Verde", "#00ff40"),
             ("Celeste", "#00d0ff"), ("Azul", "#0030ff"), ("Morado", "#9000ff"), ("Rosa", "#ff0080"))
@@ -40,6 +41,7 @@ class Ventana:
     def __init__(self, app):
         self.app, self.ajustes = app, app.ajustes
         self._guardado = self._turno = self._anotado = None
+        self._confirmacion = None
         self._deslizadores = {}
         self._filas = []
         self.raiz = raiz = tk.Tk()
@@ -121,7 +123,12 @@ class Ventana:
         tk.Label(cuerpo, text="Al cerrar esta ventana, la app sigue junto al reloj para mantener el anillo.",
                  bg=FONDO, fg=TENUE, font=(LETRA, 9)).pack(anchor="w")
 
-        tk.Label(lateral, text="Historial", bg=FONDO, fg=TEXTO, font=(LETRA, 14, "bold")).pack(anchor="w")
+        titulo = tk.Frame(lateral, bg=FONDO)
+        titulo.pack(fill="x")
+        tk.Label(titulo, text="Historial", bg=FONDO, fg=TEXTO, font=(LETRA, 14, "bold")).pack(side="left")
+        self.boton_limpiar = self._boton(titulo, "Limpiar", self._limpiar_historial)
+        self.boton_limpiar.configure(font=(LETRA, 9), pady=3, width=11, disabledforeground=TENUE)
+        self.boton_limpiar.pack(side="right")
         self.nota = tk.Label(lateral, text=NOTA_HISTORIAL, bg=FONDO, fg=TENUE, font=(LETRA, 9), justify="left")
         self.nota.pack(anchor="w", pady=(4, 8))
         self.lista = tk.Frame(lateral, bg=FONDO)
@@ -285,6 +292,8 @@ class Ventana:
         actual = clave(self.ajustes)
         for entrada, fila in self._filas:
             fila.configure(highlightbackground=ACENTO if clave(entrada.ajustes) == actual else BORDE)
+        self._cancelar_limpieza()  # si algo cambió, la cantidad preguntada ya no vale
+        self.boton_limpiar.configure(state="normal" if self.app.historial.sobrantes(self.ajustes) else "disabled")
 
     def _restaurar(self, entrada) -> None:
         self.app.restaurar(entrada)
@@ -294,6 +303,22 @@ class Ventana:
                              fg=TENUE)
         self._listar_historial()
         self.refrescar()
+
+    def _limpiar_historial(self) -> None:
+        """Borrar no se puede deshacer: el primer clic pregunta y el segundo borra."""
+        if self._confirmacion:
+            self.app.historial.limpiar(self.ajustes)
+            self._listar_historial()
+        else:
+            self.boton_limpiar.configure(text=f"¿Borrar {len(self.app.historial.sobrantes(self.ajustes))}?", bg=MAL,
+                                         activebackground=MAL)
+            self._confirmacion = self.raiz.after(ESPERA_CONFIRMAR, self._cancelar_limpieza)
+
+    def _cancelar_limpieza(self) -> None:
+        if self._confirmacion:
+            self.raiz.after_cancel(self._confirmacion)
+            self._confirmacion = None
+        self.boton_limpiar.configure(text="Limpiar", bg=BORDE, activebackground=ACENTO)
 
     def _fijar(self, entrada) -> None:
         cabe = self.app.historial.alternar_fijada(entrada)
@@ -385,7 +410,7 @@ class Ventana:
             self._turno = self.raiz.after(100, self._atender)
 
     def cerrar(self) -> None:
-        for tarea in (self._guardado, self._turno, self._anotado):
+        for tarea in (self._guardado, self._turno, self._anotado, self._confirmacion):
             if tarea:
                 self.raiz.after_cancel(tarea)
         self._turno = "cerrada"

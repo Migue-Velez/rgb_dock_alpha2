@@ -3,7 +3,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from dock.ajustes import cargar
+from dock.ajustes import Ajustes, cargar
 from dock.app import App
 from pruebas.test_servicio import BaseFalsa, esperar
 
@@ -140,6 +140,26 @@ class CicloDeLaApp(unittest.TestCase):
             self.assertEqual(plegada, otra_vez)
             self.assertEqual(plegada[2], abierta[2])  # el botón no cambia de sitio
             self.assertLessEqual(abierta[4], borde)
+
+    def test_limpiar_pide_un_segundo_clic(self):
+        def pasos():
+            for brillo in (30, 40, 50):
+                self.app.historial.registrar(Ajustes(anillo_brillo=brillo))
+            self.app.pendientes.put(self.app.abrir_ventana)
+            assert esperar(lambda: self.app.ventana is not None), "no abrió"
+            v, entradas = self.app.ventana, lambda: len(self.app.historial.entradas)
+            limpiar = v.boton_limpiar
+            self.pedir(limpiar.invoke)
+            self.assertEqual((entradas(), len(v._filas)), (4, 4))
+            self.pedir(lambda: self.assertEqual(limpiar["text"], "¿Borrar 3?"))
+            self.pedir(lambda: v._fijar(self.app.historial.entradas[0]))  # cualquier cambio anula la pregunta
+            self.pedir(lambda: self.assertEqual(limpiar["text"], "Limpiar"))
+            self.pedir(limpiar.invoke)
+            self.assertEqual(entradas(), 4)
+            self.pedir(limpiar.invoke)
+            self.assertEqual([e.ajustes.anillo_brillo for e in self.app.historial.entradas], [50, 15])
+            self.pedir(lambda: self.assertEqual((limpiar["text"], str(limpiar["state"])), ("Limpiar", "disabled")))
+        self.correr(pasos)
 
     def test_salir_con_la_ventana_abierta(self):
         def pasos():
