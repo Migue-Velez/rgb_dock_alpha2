@@ -149,7 +149,7 @@ class Servicio:
                 if base is not None:
                     base.cerrar()
                     base = None
-                self._avisar(False, "Sin conexión con la base; reintentando")
+                self._avisar(False, "Sin conexión; reintentando")
                 self._esperar(REINTENTO)
         if base is not None:
             base.cerrar()

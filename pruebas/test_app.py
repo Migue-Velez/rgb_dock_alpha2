@@ -94,6 +94,53 @@ class CicloDeLaApp(unittest.TestCase):
         self.assertEqual(cargar(self.ruta).botones_colores,
                          ["#3c0a5a", "#001ec8", "#ffffff", "#c81400", "#f7ad00", "#3cdc14"])
 
+    def test_volver_a_una_combinacion_del_historial(self):
+        def pasos():
+            self.app.pendientes.put(self.app.abrir_ventana)
+            assert esperar(lambda: self.app.ventana is not None), "no abrió"
+            v, h = self.app.ventana, self.app.historial
+            inicial = h.entradas[0]
+            # Cambio reciente, aún sin anotar: al volver atrás tampoco se debe perder.
+            self.pedir(lambda: (v._elegir("anillo", "#ff0000"), v._elegir("botones", "#00ff40"),
+                                v._deslizadores["anillo"].set(70)))
+            self.pedir(lambda: v._restaurar(inicial))
+            assert esperar(lambda: self.base.contar(0x42, 2) == 1), "botones no enviados"
+            self.assertEqual((self.app.ajustes.anillo_color, self.app.ajustes.anillo_brillo), ("#ffffff", 15))
+            self.assertEqual(round(v._deslizadores["anillo"].get()), 15)
+            self.assertEqual([e.ajustes.anillo_color for e in h.entradas], ["#ff0000", "#ffffff"])
+            self.assertEqual(h.entradas[0].ajustes.anillo_brillo, 70)
+            self.pedir(lambda: v._restaurar(h.entradas[0]))
+            self.assertEqual(self.app.ajustes.botones_colores, ["#00ff40"] * 6)
+        self.correr(pasos)
+
+    def test_el_historial_se_despliega_y_se_pliega(self):
+        medidas = []
+
+        def medir():
+            v = self.app.ventana
+            v.raiz.update()
+            medidas.append((v.raiz.winfo_width(), v.raiz.winfo_x(), v.boton_historial.winfo_x(),
+                            bool(v.lateral.winfo_ismapped()), v.raiz.winfo_x() + v.raiz.winfo_width()))
+
+        def pasos():
+            self.app.pendientes.put(self.app.abrir_ventana)
+            assert esperar(lambda: self.app.ventana is not None), "no abrió"
+            v = self.app.ventana
+            pantalla = v.raiz.winfo_screenwidth
+            for lugar in (lambda: 100, lambda: pantalla() - v.raiz.winfo_width() - 20):
+                self.pedir(lambda: (v.raiz.geometry(f"+{lugar()}+20"), medir()))
+                for _ in range(2):
+                    self.pedir(lambda: (v.boton_historial.invoke(), medir()))
+            self.pedir(lambda: medidas.append(pantalla()))
+        self.correr(pasos)
+        borde = medidas.pop()
+        for plegada, abierta, otra_vez in (medidas[:3], medidas[3:]):
+            self.assertEqual([m[3] for m in (plegada, abierta, otra_vez)], [False, True, False])
+            self.assertGreater(abierta[0], plegada[0] + 200)
+            self.assertEqual(plegada, otra_vez)
+            self.assertEqual(plegada[2], abierta[2])  # el botón no cambia de sitio
+            self.assertLessEqual(abierta[4], borde)
+
     def test_salir_con_la_ventana_abierta(self):
         def pasos():
             self.app.pendientes.put(self.app.abrir_ventana)

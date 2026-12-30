@@ -8,6 +8,7 @@ Código de la app, de lo más bajo a lo más alto.
 | `usb_hid.py` | Encuentra la base y le escribe con funciones de Windows, con límite de tiempo. |
 | `servicio.py` | Hilo que mantiene la conexión, repite el cuadro del anillo y se reconecta solo. |
 | `ajustes.py` | Lee, valida y guarda `ajustes.json`. |
+| `historial.py` | Combinaciones usadas y fijadas, en `historial.json`. |
 | `bandeja.py` | Icono junto al reloj y su menú. |
 | `sistema.py` | Una sola copia abierta e inicio con Windows (clave `Run` del usuario). |
 | `app.py` | Une todo. La ventana solo existe mientras está abierta. |

@@ -15,6 +15,9 @@ Abrir `iniciar.cmd` (requiere Python 3 para Windows). Al cerrar la ventana, la a
   arcoíris en 1-2 segundos.
 - **Botones:** cada uno puede tener su color. Se elige «Todos» o un número (también con clic en el
   dibujo), luego el color, y se envían con «Aplicar a los botones». La base los guarda.
+- **Historial:** se abre y se cierra con el botón de la flecha circular, arriba. Guarda solo cada
+  combinación de anillo y botones que dure 3 segundos. Un clic la recupera y la envía entera.
+  Conserva las 14 últimas; con ★ se fijan hasta 10 para que no se borren.
 - **Iniciar con Windows:** opcional y desactivado al principio. Si se mueve la carpeta, hay que volver a marcarlo.
 
 ## Qué hay aquí
@@ -27,7 +30,7 @@ Abrir `iniciar.cmd` (requiere Python 3 para Windows). Al cerrar la ventana, la a
 | `pruebas/` | Pruebas automáticas (ver `pruebas/Pruebas.md`). |
 | `Protocolo.md` | Mensajes USB que entiende la base y de dónde salió la información. |
 | `LICENSE` | Licencia MIT. |
-| `ajustes.json`, `registro.log` | Se crean solos: preferencias y errores. Fuera de Git. |
+| `ajustes.json`, `historial.json`, `registro.log` | Se crean solos: preferencias, combinaciones usadas y errores. Fuera de Git. |
 | `Pendientes.md`, `Listos.md` | Seguimiento del proyecto. Fuera de Git. |
 
 ## Consumo en segundo plano

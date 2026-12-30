@@ -4,16 +4,21 @@ import colorsys
 import logging
 import math
 import tkinter as tk
-from tkinter import colorchooser, ttk
+from tkinter import colorchooser, font, ttk
 
 from . import protocolo, sistema
 from .bandeja import pixeles_anillo
+from .historial import MAXIMO_FIJADAS, clave
 
 FONDO, PANEL, BORDE = "#15171c", "#1e2128", "#343945"
 TEXTO, TENUE, ACENTO = "#eceef2", "#9aa1af", "#5b8cff"
 BIEN, MAL = "#4cc38a", "#e5715f"
 LETRA = "Segoe UI"
+ICONO_HISTORIAL = "\ue81c"  # flecha circular con reloj, de las fuentes de iconos de Windows
 TODOS = "todos"
+NOTA_HISTORIAL = "Clic para volver a esos colores.\n★ para que no se borren."
+ESPERA_HISTORIAL = 3000  # ms sin cambios para dar por buena una combinación
+MESES = "ene feb mar abr may jun jul ago sep oct nov dic".split()
 MUESTRAS = (("Blanco", "#ffffff"), ("Cálido", "#ff9a3c"), ("Rojo", "#ff0000"), ("Verde", "#00ff40"),
             ("Celeste", "#00d0ff"), ("Azul", "#0030ff"), ("Morado", "#9000ff"), ("Rosa", "#ff0080"))
 
@@ -27,10 +32,16 @@ def _atenuar(color: str, brillo: int) -> str:
     return "#" + "".join(f"{round(o + (c - o) * factor):02x}" for c, o in zip(protocolo.leer_color(color), base))
 
 
+def _tono(valor: float) -> str:
+    return "#" + "".join(f"{round(canal * 255):02x}" for canal in colorsys.hsv_to_rgb(valor, 1, 1))
+
+
 class Ventana:
     def __init__(self, app):
         self.app, self.ajustes = app, app.ajustes
-        self._guardado = self._turno = None
+        self._guardado = self._turno = self._anotado = None
+        self._deslizadores = {}
+        self._filas = []
         self.raiz = raiz = tk.Tk()
         raiz.withdraw()  # se muestra ya armada, sin parpadeo
         raiz.report_callback_exception = lambda *e: registro.error("Error en la ventana", exc_info=e)
@@ -58,11 +69,18 @@ class Ventana:
 
     def _construir(self) -> None:
         cuerpo = tk.Frame(self.raiz, bg=FONDO, padx=18, pady=16)
-        cuerpo.pack()
+        cuerpo.pack(side="left", fill="y")
+        self.lateral = lateral = tk.Frame(self.raiz, bg=FONDO, pady=16)  # plegado hasta que se pida
+        self._movida = None
 
         cabecera = tk.Frame(cuerpo, bg=FONDO)
         cabecera.pack(fill="x")
         tk.Label(cabecera, text="Luces de la base", bg=FONDO, fg=TEXTO, font=(LETRA, 14, "bold")).pack(side="left")
+        self.boton_historial = self._boton(cabecera, ICONO_HISTORIAL, self._alternar_historial)
+        fuentes = font.families(self.raiz)
+        self.boton_historial.configure(padx=7, pady=4, font=(next(
+            (f for f in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if f in fuentes), "Segoe UI Symbol"), 12))
+        self.boton_historial.pack(side="right", padx=(10, 0))
         self.estado = tk.Label(cabecera, text="● Buscando…", bg=FONDO, fg=TENUE, font=(LETRA, 9))
         self.estado.pack(side="right")
 
@@ -102,6 +120,13 @@ class Ventana:
                        highlightcolor=ACENTO).pack(anchor="w", pady=(12, 2))
         tk.Label(cuerpo, text="Al cerrar esta ventana, la app sigue junto al reloj para mantener el anillo.",
                  bg=FONDO, fg=TENUE, font=(LETRA, 9)).pack(anchor="w")
+
+        tk.Label(lateral, text="Historial", bg=FONDO, fg=TEXTO, font=(LETRA, 14, "bold")).pack(anchor="w")
+        self.nota = tk.Label(lateral, text=NOTA_HISTORIAL, bg=FONDO, fg=TENUE, font=(LETRA, 9), justify="left")
+        self.nota.pack(anchor="w", pady=(4, 8))
+        self.lista = tk.Frame(lateral, bg=FONDO)
+        self.lista.pack(fill="x")
+        self._listar_historial()
 
     def _panel(self, padre, titulo: str) -> tk.Frame:
         panel = tk.Frame(padre, bg=PANEL, padx=14, pady=12, highlightthickness=1, highlightbackground=BORDE)
@@ -149,7 +174,9 @@ class Ventana:
                 setattr(self.ajustes, f"{zona}_brillo", brillo)
                 self._cambio(zona)
 
-        ttk.Scale(fila, from_=0, to=100, value=inicial, command=mover).pack(side="left", fill="x", expand=True, padx=10)
+        escala = ttk.Scale(fila, from_=0, to=100, value=inicial, command=mover)
+        escala.pack(side="left", fill="x", expand=True, padx=10)
+        self._deslizadores[zona] = escala
 
     def _dibujar_base(self) -> None:
         lienzo, x, y, radio = self.lienzo, 100, 85, 66
@@ -182,6 +209,97 @@ class Ventana:
         if self._guardado:
             self.raiz.after_cancel(self._guardado)
         self._guardado = self.raiz.after(500, self.app.guardar)
+        if self._anotado:
+            self.raiz.after_cancel(self._anotado)
+        self._anotado = self.raiz.after(ESPERA_HISTORIAL, self._anotar)
+
+    # ---- historial ---------------------------------------------------------------------
+
+    def _alternar_historial(self) -> None:
+        """Despliega o pliega el panel. El botón queda siempre en el mismo sitio de la ventana."""
+        raiz = self.raiz
+        abrir = not self.lateral.winfo_manager()
+        x, y, ancho = raiz.winfo_x(), raiz.winfo_y(), raiz.winfo_width()
+        if abrir:
+            self.lateral.pack(side="left", fill="y", padx=(0, 18))
+            raiz.update_idletasks()
+            # Junto al borde derecho de la pantalla el panel no cabría: se corre la ventana.
+            borde, nuevo = raiz.winfo_screenwidth(), raiz.winfo_reqwidth()
+            if x + ancho <= borde < x + nuevo:
+                self._movida = (max(0, borde - nuevo - 8), x)
+                raiz.geometry(f"+{self._movida[0]}+{y}")
+        else:
+            self.lateral.pack_forget()
+            if self._movida and self._movida[0] == x:  # vuelve a su sitio si nadie la movió después
+                raiz.geometry(f"+{self._movida[1]}+{y}")
+            self._movida = None
+        self.boton_historial.configure(bg=ACENTO if abrir else BORDE)
+
+    def _anotar(self) -> None:
+        self._anotado = None
+        if self.app.historial.registrar(self.ajustes):
+            self._listar_historial()
+
+    def _listar_historial(self) -> None:
+        for hijo in self.lista.winfo_children():
+            hijo.destroy()
+        self._filas = [(entrada, self._fila_historial(entrada)) for entrada in self.app.historial.entradas]
+        self._marcar_actual()
+
+    def _fila_historial(self, entrada) -> tk.Frame:
+        a, f = entrada.ajustes, entrada.fecha
+        fila = tk.Frame(self.lista, bg=PANEL, highlightthickness=1, highlightbackground=BORDE)
+        fila.pack(fill="x", pady=(0, 5))
+        muestra = tk.Canvas(fila, width=104, height=40, bg=PANEL, highlightthickness=0, cursor="hand2")
+        muestra.pack(side="left", padx=(6, 0))
+        self._dibujar_muestra(muestra, a)
+        anillo = "apagado" if a.anillo_modo == "apagado" else f"{a.anillo_brillo} %"
+        botones = "apagados" if a.botones_modo == "apagado" else f"{a.botones_brillo} %"
+        texto = f"Anillo {anillo}\nBotones {botones}"
+        volver = self._boton(fila, texto, lambda: self._restaurar(entrada))
+        volver.configure(bg=PANEL, activebackground=BORDE, font=(LETRA, 9), justify="left", anchor="w", width=16,
+                         padx=6, pady=2)
+        volver.pack(side="left")
+        tk.Label(fila, text=f"{f.day} {MESES[f.month - 1]}\n{f:%H:%M}", bg=PANEL, fg=TENUE, font=(LETRA, 8),
+                 justify="right").pack(side="left", padx=4)
+        estrella = self._boton(fila, "★" if entrada.fijada else "☆", lambda: self._fijar(entrada))
+        estrella.configure(bg=PANEL, activebackground=BORDE, fg="#f5c451" if entrada.fijada else TENUE,
+                           font=(LETRA, 13), padx=6, pady=0)
+        estrella.pack(side="right", padx=(0, 4))
+        muestra.bind("<Button-1>", lambda _: self._restaurar(entrada))
+        return fila
+
+    def _dibujar_muestra(self, lienzo: tk.Canvas, a) -> None:
+        if a.anillo_modo == "arcoiris":
+            for i in range(12):
+                lienzo.create_arc(6, 6, 34, 34, start=i * 30, extent=31, style="arc", width=5, outline=_tono(i / 12))
+        else:
+            apagado = a.anillo_modo == "apagado"
+            lienzo.create_oval(6, 6, 34, 34, width=2 if apagado else 5, outline=BORDE if apagado else a.anillo_color)
+        for i, color in enumerate(protocolo.colores_botones(a.botones_modo, a.botones_colores)):
+            x, y = 47 + (i % 3) * 18, 6 + (i // 3) * 15
+            lienzo.create_rectangle(x, y, x + 13, y + 11, outline=BORDE,
+                                    fill=PANEL if a.botones_modo == "apagado" else color)
+
+    def _marcar_actual(self) -> None:
+        actual = clave(self.ajustes)
+        for entrada, fila in self._filas:
+            fila.configure(highlightbackground=ACENTO if clave(entrada.ajustes) == actual else BORDE)
+
+    def _restaurar(self, entrada) -> None:
+        self.app.restaurar(entrada)
+        for zona, escala in self._deslizadores.items():
+            escala.set(getattr(self.ajustes, f"{zona}_brillo"))
+        self.aviso.configure(text="Enviando…" if self.app.conectada else "Se enviará cuando la base se conecte.",
+                             fg=TENUE)
+        self._listar_historial()
+        self.refrescar()
+
+    def _fijar(self, entrada) -> None:
+        cabe = self.app.historial.alternar_fijada(entrada)
+        lleno = f"Máximo {MAXIMO_FIJADAS} con estrella.\nQuita una para fijar otra."
+        self.nota.configure(text=NOTA_HISTORIAL if cabe else lleno, fg=TENUE if cabe else MAL)
+        self._listar_historial()
 
     def _elegir_boton(self, indice: int) -> None:
         """Clic en el dibujo: elige ese botón, o vuelve a «Todos» si ya estaba elegido."""
@@ -247,8 +365,7 @@ class Ventana:
         for i, led in enumerate(self._leds):
             color = a.anillo_color
             if a.anillo_modo == "arcoiris":
-                r, g, b = colorsys.hsv_to_rgb(i / len(self._leds), 1, 1)
-                color = f"#{round(r * 255):02x}{round(g * 255):02x}{round(b * 255):02x}"
+                color = _tono(i / len(self._leds))
             brillo = 0 if a.anillo_modo == "apagado" else a.anillo_brillo
             self.lienzo.itemconfigure(led, fill=_atenuar(color, brillo))
         for tecla, color in zip(self._teclas, protocolo.colores_botones(a.botones_modo, a.botones_colores)):
@@ -256,6 +373,7 @@ class Ventana:
             self.lienzo.itemconfigure(tecla, outline=_atenuar(color, brillo))
         for i, marco in enumerate(self._marcos):
             self.lienzo.itemconfigure(marco, outline=TEXTO if self.boton_elegido.get() == str(i) else "")
+        self._marcar_actual()
 
     def _atender(self) -> None:
         """Mientras la ventana está abierta, atiende aquí lo que piden la bandeja y el servicio."""
@@ -267,7 +385,7 @@ class Ventana:
             self._turno = self.raiz.after(100, self._atender)
 
     def cerrar(self) -> None:
-        for tarea in (self._guardado, self._turno):
+        for tarea in (self._guardado, self._turno, self._anotado):
             if tarea:
                 self.raiz.after_cancel(tarea)
         self._turno = "cerrada"

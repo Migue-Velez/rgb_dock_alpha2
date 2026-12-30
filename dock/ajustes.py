@@ -46,27 +46,36 @@ def _es_color(valor) -> bool:
 
 
 def cargar(ruta: Path) -> Ajustes:
-    """Lee los ajustes. Lo que falte o no sea válido queda con su valor por defecto."""
-    ajustes = Ajustes()
     try:
-        datos = json.loads(ruta.read_text(encoding="utf-8"))
+        return desde_datos(json.loads(ruta.read_text(encoding="utf-8")))
     except FileNotFoundError:
-        return ajustes
+        pass
     except (OSError, ValueError) as fallo:
         registro.warning("No se pudo leer %s: %s", ruta.name, fallo)
-        return ajustes
+    return Ajustes()
+
+
+def desde_datos(datos) -> Ajustes:
+    """Lo que falte o no sea válido queda con su valor por defecto."""
+    ajustes = Ajustes()
     if isinstance(datos, dict):
+        datos = dict(datos)
         if "botones_colores" not in datos and "botones_color" in datos:
             # Formato anterior al 30-12-2026: un solo color para los seis botones.
             datos["botones_colores"] = [datos["botones_color"]] * protocolo.CANTIDAD_BOTONES
         for campo in fields(Ajustes):
             if campo.name in datos and _valido(campo.name, datos[campo.name]):
-                setattr(ajustes, campo.name, datos[campo.name])
+                valor = datos[campo.name]
+                setattr(ajustes, campo.name, list(valor) if isinstance(valor, list) else valor)
     return ajustes
 
 
 def guardar(ruta: Path, ajustes: Ajustes) -> None:
+    escribir_json(ruta, asdict(ajustes))
+
+
+def escribir_json(ruta: Path, datos) -> None:
     """Escribe en un temporal y lo renombra, para no dejar el archivo a medias."""
     temporal = ruta.with_name(ruta.name + ".tmp")
-    temporal.write_text(json.dumps(asdict(ajustes), indent=2), encoding="utf-8")
+    temporal.write_text(json.dumps(datos, indent=2), encoding="utf-8")
     os.replace(temporal, ruta)

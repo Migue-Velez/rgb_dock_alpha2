@@ -7,11 +7,13 @@ pida algo: así el segundo plano gasta diez veces menos CPU que con una ventana 
 import gc
 import logging
 import queue
+from dataclasses import fields
 from pathlib import Path
 
 from . import sistema
-from .ajustes import cargar, guardar
+from .ajustes import Ajustes, cargar, guardar
 from .bandeja import Bandeja
+from .historial import Entrada, Historial
 from .servicio import Anillo, Botones, Servicio
 from .usb_hid import abrir_base
 
@@ -22,6 +24,8 @@ class App:
     def __init__(self, ruta_ajustes: Path, programa: Path, abrir=abrir_base):
         self.ruta_ajustes, self.programa = ruta_ajustes, programa
         self.ajustes = cargar(ruta_ajustes)
+        self.historial = Historial(ruta_ajustes.with_name("historial.json"))
+        self.historial.registrar(self.ajustes)
         self.conectada, self.aviso = False, "Buscando…"
         self.pendientes: queue.SimpleQueue = queue.SimpleQueue()
         self.ventana = None
@@ -61,6 +65,7 @@ class App:
             gc.collect()
             gc.enable()
             self.guardar()
+            self.historial.registrar(self.ajustes)
 
     def salir(self) -> None:
         self.fin = True
@@ -89,6 +94,16 @@ class App:
     def aplicar_botones(self) -> None:
         a = self.ajustes
         self.servicio.aplicar_botones(Botones(a.botones_modo, tuple(a.botones_colores), a.botones_brillo))
+
+    def restaurar(self, entrada: Entrada) -> None:
+        """Vuelve a una combinación del historial y la envía entera, botones incluidos."""
+        self.historial.registrar(self.ajustes)  # lo que había hasta ahora tampoco se pierde
+        for campo in fields(Ajustes):
+            valor = getattr(entrada.ajustes, campo.name)
+            setattr(self.ajustes, campo.name, list(valor) if isinstance(valor, list) else valor)
+        self.cambio_anillo()
+        self.aplicar_botones()
+        self.guardar()
 
     # ---- estado ------------------------------------------------------------------------
 
